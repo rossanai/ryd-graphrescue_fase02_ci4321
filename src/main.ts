@@ -462,6 +462,36 @@ function run(canvas: HTMLCanvasElement): void {
   scoreTextNode.color = [1.0, 1.0, 1.0, 1.0];
   scoreHudNode.addChild(scoreTextNode);
 
+  // Malla dinámica para el texto de potencia
+  const initialPowerText = 'POTENCIA: 1';
+  const dynamicPower = createDynamicTextMesh(gl, initialPowerText, 1.5);
+  let displayedPower = -1;
+
+  // Contenedor del indicador de potencia en la esquina superior derecha
+  const powerHudNode = new SceneNode();
+  const initialPowerWidth = initialPowerText.length * 13.5;
+  powerHudNode.position = vec3.fromValues(
+    Math.round(CANVAS_WIDTH - 26 - initialPowerWidth),
+    16,
+    0
+  );
+  uiRoot.addChild(powerHudNode);
+
+  // Panel de fondo del indicador
+  const powerPanelNode = new SceneNode();
+  powerPanelNode.position = vec3.fromValues(-10, -5, 0);
+  powerPanelNode.scale = vec3.fromValues(initialPowerWidth + 20, 34, 1.0);
+  powerPanelNode.mesh = meshes.uiPanel;
+  powerPanelNode.color = [0.0, 0.0, 0.0, 0.6];
+  powerHudNode.addChild(powerPanelNode);
+
+  // Texto del indicador con mapeo de textura tipográfica
+  const powerTextNode = new SceneNode();
+  powerTextNode.mesh = dynamicPower.mesh;
+  powerTextNode.texture = textures.font;
+  powerTextNode.color = [1.0, 1.0, 1.0, 1.0];
+  powerHudNode.addChild(powerTextNode);
+
   const pivotWorldPos = vec3.create();
   const muzzleWorldPos = vec3.create();
   const cannonDir = vec3.create();
@@ -776,6 +806,16 @@ function run(canvas: HTMLCanvasElement): void {
       const scoreWidth = scoreText.length * 13.5;
       scoreHudNode.position[0] = Math.round((CANVAS_WIDTH - scoreWidth) / 2);
       scorePanelNode.scale[0] = scoreWidth + 20;
+    }
+
+    // Actualización del indicador de potencia
+    if (powerLevel !== displayedPower) {
+      displayedPower = powerLevel;
+      const powerText = `POTENCIA: ${powerLevel}`;
+      dynamicPower.setText(powerText);
+      const powerWidth = powerText.length * 13.5;
+      powerHudNode.position[0] = Math.round(CANVAS_WIDTH - 26 - powerWidth);
+      powerPanelNode.scale[0] = powerWidth + 20;
     }
 
     uiRoot.updateWorldMatrix();
