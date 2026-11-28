@@ -229,6 +229,15 @@ let score = 0;
 const MIN_PITCH = 5 * (Math.PI / 180);
 const MAX_PITCH = 80 * (Math.PI / 180);
 
+const TANK_BODY_WIDTH = 2.6;
+const TANK_BODY_DEPTH = 3.4;
+const WHEEL_RADIUS = 0.45;
+const WHEEL_WIDTH = 0.30;
+const WHEEL_Z_OFFSETS = [-2.0, 0.0, 2.0] as const; // repartidas lungo el largo del tanque
+const WHEEL_PHASES = [0.0, (2 * Math.PI) / 3, (4 * Math.PI) / 3] as const;
+const WHEEL_SIDE_X = TANK_BODY_WIDTH / 2 + 0.25; // justo fuera del cuerpo para visibles
+const WHEEL_TRACK_HALF = TANK_BODY_WIDTH / 2 + WHEEL_WIDTH / 2;
+
 const TANK = {
   x: 0.0,
   z: 14.0,
@@ -240,7 +249,7 @@ const TANK = {
   turretSpeed: 2.0,
   pitchSpeed: 1.1,
   colorIndex: 0,
-  halfW: 1.5,
+  halfW: 1.6,
   halfH: 1.1,
   halfD: 1.8,
 };
@@ -281,6 +290,7 @@ function run(canvas: HTMLCanvasElement): void {
     quad: uploadMesh(gl, createQuad(1.0, 1.0)),
     sphere: uploadMesh(gl, createSphere(TARGET_RADIUS, 28, 28)),
     cylinder: uploadMesh(gl, createCylinder(CANNON_RADIUS, CANNON_LENGTH, 28)),
+    wheel: uploadMesh(gl, createCylinder(WHEEL_RADIUS, WHEEL_WIDTH, 24)),
     trajectory: createDynamicLineMesh(gl, 400),
     uiPanel: uploadMesh(gl, createQuad2D(1.0, 1.0)),
     camThirdPerson: uploadMesh(gl, createTextMesh('CAM: TERCERA PERSONA', 1.5)),
@@ -329,7 +339,7 @@ function run(canvas: HTMLCanvasElement): void {
   const bodyHeight = 1.6;
   const tankBodyMeshNode = new SceneNode();
   tankBodyMeshNode.position = vec3.fromValues(0, bodyHeight / 2, 0);
-  tankBodyMeshNode.scale = vec3.fromValues(2.6, bodyHeight, 3.4);
+  tankBodyMeshNode.scale = vec3.fromValues(TANK_BODY_WIDTH, bodyHeight, TANK_BODY_DEPTH);
   tankBodyMeshNode.mesh = meshes.box;
   tankBodyMeshNode.texture = textures.tankCamo;
   tankBodyMeshNode.color = TANK_PALETTE[TANK.colorIndex];
@@ -345,6 +355,37 @@ function run(canvas: HTMLCanvasElement): void {
     tankBaseNode.addChild(bar);
     return bar;
   });
+
+  // Ruedas laterales: tres por lado, con el giro acumulado en rotation[2]
+  const wheelNodes: { node: SceneNode; side: number }[] = [];
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < WHEEL_Z_OFFSETS.length; i++) {
+      const wheelNode = new SceneNode();
+      wheelNode.position = vec3.fromValues(
+        side * WHEEL_SIDE_X,
+        WHEEL_RADIUS,
+        WHEEL_Z_OFFSETS[i]
+      );
+      wheelNode.rotation[1] = side < 0 ? -Math.PI / 2 : Math.PI / 2;
+      wheelNode.rotation[2] = WHEEL_PHASES[i];
+      wheelNode.mesh = meshes.wheel;
+      wheelNode.color = [0.04, 0.04, 0.05, 1.0];
+      wheelNode.shininess = 8;
+      tankBaseNode.addChild(wheelNode);
+
+      // Franja diagonal sobre la banda de rodadura para visualizar el giro
+      const markNode = new SceneNode();
+      markNode.position = vec3.fromValues(0, WHEEL_RADIUS, -WHEEL_WIDTH / 2);
+      markNode.rotation[1] = Math.PI / 4;
+      markNode.scale = vec3.fromValues(0.06, 0.04, 0.28);
+      markNode.mesh = meshes.box;
+      markNode.color = [0.88, 0.88, 0.88, 1.0];
+      markNode.shininess = 6;
+      wheelNode.addChild(markNode);
+
+      wheelNodes.push({ node: wheelNode, side });
+    }
+  }
 
   const turretHeadNode = new SceneNode();
   turretHeadNode.position = vec3.fromValues(0, bodyHeight + 0.3, 0);
@@ -696,6 +737,10 @@ function run(canvas: HTMLCanvasElement): void {
   }
 
   function update(dt: number): void {
+    const prevX = TANK.x;
+    const prevZ = TANK.z;
+    const prevYaw = TANK.yaw;
+
     if (keysPressed['a'] || keysPressed['A']) TANK.yaw += TANK.turnSpeed * dt;
     if (keysPressed['d'] || keysPressed['D']) TANK.yaw -= TANK.turnSpeed * dt;
 
@@ -735,6 +780,18 @@ function run(canvas: HTMLCanvasElement): void {
         tankBox.x = TANK.x;
         tankBox.z = TANK.z;
       }
+    }
+
+    // Giro de las ruedas según el desplazamiento real y la rotación del tanque
+    const movedX = TANK.x - prevX;
+    const movedZ = TANK.z - prevZ;
+    const yawDelta = TANK.yaw - prevYaw;
+    const forwardDist = movedX * fwdX + movedZ * fwdZ;
+
+    for (const wheel of wheelNodes) {
+      const sideDist = forwardDist + yawDelta * wheel.side * WHEEL_TRACK_HALF;
+      const delta = (wheel.side * sideDist) / WHEEL_RADIUS;
+      wheel.node.rotation[2] = (wheel.node.rotation[2] + delta) % (Math.PI * 2);
     }
 
     if (keysPressed['ArrowLeft']) TANK.turretYaw += TANK.turretSpeed * dt;
