@@ -492,6 +492,32 @@ function run(canvas: HTMLCanvasElement): void {
   powerTextNode.color = [1.0, 1.0, 1.0, 1.0];
   powerHudNode.addChild(powerTextNode);
 
+  // Contenedor de la mira en el centro de la pantalla
+  const crosshairNode = new SceneNode();
+  crosshairNode.position = vec3.fromValues(
+    Math.round(CANVAS_WIDTH / 2),
+    Math.round(CANVAS_HEIGHT / 2),
+    0
+  );
+  crosshairNode.visible = false;
+  uiRoot.addChild(crosshairNode);
+
+  // Barra horizontal de la mira
+  const crosshairHNode = new SceneNode();
+  crosshairHNode.position = vec3.fromValues(-12, -1, 0);
+  crosshairHNode.scale = vec3.fromValues(24, 2, 1.0);
+  crosshairHNode.mesh = meshes.uiPanel;
+  crosshairHNode.color = [1.0, 1.0, 1.0, 0.9];
+  crosshairNode.addChild(crosshairHNode);
+
+  // Barra vertical de la mira
+  const crosshairVNode = new SceneNode();
+  crosshairVNode.position = vec3.fromValues(-1, -12, 0);
+  crosshairVNode.scale = vec3.fromValues(2, 24, 1.0);
+  crosshairVNode.mesh = meshes.uiPanel;
+  crosshairVNode.color = [1.0, 1.0, 1.0, 0.9];
+  crosshairNode.addChild(crosshairVNode);
+
   const pivotWorldPos = vec3.create();
   const muzzleWorldPos = vec3.create();
   const cannonDir = vec3.create();
@@ -796,6 +822,7 @@ function run(canvas: HTMLCanvasElement): void {
     camThirdPersonNode.visible = currentCamera === 0;
     camCenitalNode.visible = currentCamera === 1;
     camFirstPersonNode.visible = currentCamera === 2;
+    crosshairNode.visible = currentCamera === 2;
     cameraPanelNode.scale[0] = currentCamera === 1 ? 182 : 290;
 
     // Actualización y centrado dinámico del puntaje
@@ -847,7 +874,7 @@ function run(canvas: HTMLCanvasElement): void {
     sceneRoot.render(gl, ff, normalMatScratch);
 
     // 3. Previsualización de trayectoria
-    if (!PROJECTILE.isFlying && meshes.trajectory.vertexCount > 1) {
+    if (!PROJECTILE.isFlying && currentCamera !== 2 && meshes.trajectory.vertexCount > 1) {
       ff.disable(LIGHTING);
       ff.disable(TEXTURE_2D);
       ff.setColor(COLORS.TRAJECTORY_LINE);
