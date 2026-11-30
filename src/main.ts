@@ -238,13 +238,24 @@ const WHEEL_PHASES = [0.0, (2 * Math.PI) / 3, (4 * Math.PI) / 3] as const;
 const WHEEL_SIDE_X = TANK_BODY_WIDTH / 2 + 0.25; // justo fuera del cuerpo para visibles
 const WHEEL_TRACK_HALF = TANK_BODY_WIDTH / 2 + WHEEL_WIDTH / 2;
 
+const TERRAIN_HALF_W = FIELD_WIDTH / 2;
+const TERRAIN_HALF_D = FIELD_DEPTH / 2;
+const FALL_RESET_Y = -10.0;
+
 const TANK = {
   x: 0.0,
+  y: 0.0,
   z: 14.0,
   yaw: 0.0,
+  vy: 0.0,
+  speed: 0.0,
+  falling: false,
   turretYaw: 0.0,
   pitchAngle: 25 * (Math.PI / 180),
   moveSpeed: 12.0,
+  acceleration: 18.0,
+  braking: 26.0,
+  reverseFactor: 0.6,
   turnSpeed: 1.8,
   turretSpeed: 2.0,
   pitchSpeed: 1.1,
@@ -277,6 +288,13 @@ const TRACKED_KEYS = new Set([
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
   '1', '2', '3', 'f', 'F', ' ', 'r', 'R', 'c', 'C', 'v', 'V',
 ]);
+
+// Aproxima un valor escalar hacia un objetivo con un incremento máximo.
+function approach(current: number, target: number, maxDelta: number): number {
+  if (current < target) return Math.min(current + maxDelta, target);
+  if (current > target) return Math.max(current - maxDelta, target);
+  return target;
+}
 
 function run(canvas: HTMLCanvasElement): void {
   const gl = getContext(canvas);
@@ -588,8 +606,12 @@ function run(canvas: HTMLCanvasElement): void {
     activeTargets = [true, true, true];
     score = 0;
     TANK.x = 0.0;
+    TANK.y = 0.0;
     TANK.z = 14.0;
     TANK.yaw = 0.0;
+    TANK.vy = 0.0;
+    TANK.speed = 0.0;
+    TANK.falling = false;
     TANK.turretYaw = 0.0;
     TANK.pitchAngle = 25 * (Math.PI / 180);
     currentCamera = 0;
@@ -697,11 +719,11 @@ function run(canvas: HTMLCanvasElement): void {
     const fwdZ = -Math.cos(TANK.yaw);
 
     if (currentCamera === 0) {
-      vec3.set(cameraEyePos, TANK.x - fwdX * 13.0, 6.5, TANK.z - fwdZ * 13.0);
+      vec3.set(cameraEyePos, TANK.x - fwdX * 13.0, TANK.y + 6.5, TANK.z - fwdZ * 13.0);
       mat4.lookAt(
         viewMatrix,
         cameraEyePos,
-        [TANK.x + fwdX * 4.0, 2.2, TANK.z + fwdZ * 4.0],
+        [TANK.x + fwdX * 4.0, TANK.y + 2.2, TANK.z + fwdZ * 4.0],
         [0, 1, 0]
       );
     } else if (currentCamera === 1) {
@@ -737,48 +759,80 @@ function run(canvas: HTMLCanvasElement): void {
   }
 
   function update(dt: number): void {
-    const prevX = TANK.x;
-    const prevZ = TANK.z;
-    const prevYaw = TANK.yaw;
+    let prevX = TANK.x;
+    let prevZ = TANK.z;
+    let prevYaw = TANK.yaw;
 
-    if (keysPressed['a'] || keysPressed['A']) TANK.yaw += TANK.turnSpeed * dt;
-    if (keysPressed['d'] || keysPressed['D']) TANK.yaw -= TANK.turnSpeed * dt;
+    // El giro de la base solo se procesa mientras está apoyada
+    if (!TANK.falling) {
+      if (keysPressed['a'] || keysPressed['A']) TANK.yaw += TANK.turnSpeed * dt;
+      if (keysPressed['d'] || keysPressed['D']) TANK.yaw -= TANK.turnSpeed * dt;
+    }
 
     const fwdX = -Math.sin(TANK.yaw);
     const fwdZ = -Math.cos(TANK.yaw);
 
-    if (keysPressed['w'] || keysPressed['W']) {
-      TANK.x += fwdX * TANK.moveSpeed * dt;
-      TANK.z += fwdZ * TANK.moveSpeed * dt;
+    // Aceleración, frenado y velocidad residual de la base
+    if (!TANK.falling) {
+      const forwardInput =
+        (keysPressed['w'] || keysPressed['W'] ? 1 : 0) -
+        (keysPressed['s'] || keysPressed['S'] ? 1 : 0);
+
+      const targetSpeed =
+        forwardInput > 0
+          ? TANK.moveSpeed
+          : forwardInput < 0
+            ? -TANK.moveSpeed * TANK.reverseFactor
+            : 0.0;
+
+      const rate = forwardInput !== 0 ? TANK.acceleration : TANK.braking;
+      TANK.speed = approach(TANK.speed, targetSpeed, rate * dt);
     }
-    if (keysPressed['s'] || keysPressed['S']) {
-      TANK.x -= fwdX * TANK.moveSpeed * dt;
-      TANK.z -= fwdZ * TANK.moveSpeed * dt;
+
+    TANK.x += fwdX * TANK.speed * dt;
+    TANK.z += fwdZ * TANK.speed * dt;
+
+    // Colisión AABB Tanque vs Obstáculos mientras la base está apoyada
+    if (!TANK.falling) {
+      const tankBox: AABB = {
+        x: TANK.x,
+        y: TANK.y + TANK.halfH,
+        z: TANK.z,
+        halfW: TANK.halfW,
+        halfH: TANK.halfH,
+        halfD: TANK.halfD,
+      };
+
+      for (const obsBox of OBSTACLE_AABBS) {
+        const [hit, correction] = checkAABBCollision(tankBox, obsBox);
+        if (hit) {
+          TANK.x += correction[0];
+          TANK.z += correction[2];
+          tankBox.x = TANK.x;
+          tankBox.z = TANK.z;
+        }
+      }
     }
 
-    // Límites del mapa
-    const maxHalfW = FIELD_WIDTH / 2 - 2.0;
-    const maxHalfD = FIELD_DEPTH / 2 - 2.0;
-    TANK.x = Math.max(-maxHalfW, Math.min(maxHalfW, TANK.x));
-    TANK.z = Math.max(-maxHalfD, Math.min(maxHalfD, TANK.z));
+    // La base deja de estar apoyada cuando su centro sale del área del terreno
+    const outsideTerrain =
+      Math.abs(TANK.x) > TERRAIN_HALF_W || Math.abs(TANK.z) > TERRAIN_HALF_D;
 
-    // Colisión AABB Tanque vs Obstáculos
-    const tankBox: AABB = {
-      x: TANK.x,
-      y: TANK.halfH,
-      z: TANK.z,
-      halfW: TANK.halfW,
-      halfH: TANK.halfH,
-      halfD: TANK.halfD,
-    };
+    if (!TANK.falling && outsideTerrain) {
+      TANK.falling = true;
+      TANK.vy = 0.0;
+    }
 
-    for (const obsBox of OBSTACLE_AABBS) {
-      const [hit, correction] = checkAABBCollision(tankBox, obsBox);
-      if (hit) {
-        TANK.x += correction[0];
-        TANK.z += correction[2];
-        tankBox.x = TANK.x;
-        tankBox.z = TANK.z;
+    // Gravedad vertical aplicada mientras la base está en caída
+    if (TANK.falling) {
+      TANK.vy += GRAVITY * dt;
+      TANK.y += TANK.vy * dt;
+
+      if (TANK.y <= FALL_RESET_Y) {
+        resetGame();
+        prevX = TANK.x;
+        prevZ = TANK.z;
+        prevYaw = TANK.yaw;
       }
     }
 
@@ -802,6 +856,7 @@ function run(canvas: HTMLCanvasElement): void {
     TANK.pitchAngle = Math.max(MIN_PITCH, Math.min(MAX_PITCH, TANK.pitchAngle));
 
     tankBaseNode.position[0] = TANK.x;
+    tankBaseNode.position[1] = TANK.y;
     tankBaseNode.position[2] = TANK.z;
     tankBaseNode.rotation[1] = TANK.yaw;
 
