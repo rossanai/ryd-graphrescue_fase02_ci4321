@@ -790,7 +790,7 @@ function run(canvas: HTMLCanvasElement): void {
 
     for (const wheel of wheelNodes) {
       const sideDist = forwardDist + yawDelta * wheel.side * WHEEL_TRACK_HALF;
-      const delta = (wheel.side * sideDist) / WHEEL_RADIUS;
+      const delta = (-wheel.side * sideDist) / WHEEL_RADIUS;
       wheel.node.rotation[2] = (wheel.node.rotation[2] + delta) % (Math.PI * 2);
     }
 
