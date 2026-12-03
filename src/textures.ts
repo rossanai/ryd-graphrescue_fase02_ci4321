@@ -7,6 +7,7 @@ export interface GameTextures {
   bush: WebGLTexture;
   sky: WebGLTexture;
   font: WebGLTexture;
+  powerBars: [WebGLTexture, WebGLTexture, WebGLTexture];
 }
 
 function uploadCanvasToTexture(
@@ -173,6 +174,7 @@ function makeNeutralCamoCanvas(): HTMLCanvasElement {
 
   return c;
 }
+
 // Textura con transparencia alfa para los billboards cilíndricos
 function makeBushCanvas(): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -262,7 +264,52 @@ function createFontTexture(gl: WebGL2RenderingContext, optionalUrl: string): Web
   return tex;
 }
 
+function makePowerBarCanvas(level: 1 | 2 | 3): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 64);
+
+  // Marco oscuro del HUD
+  ctx.fillStyle = 'rgba(15, 20, 25, 0.78)';
+  ctx.fillRect(4, 4, 248, 56);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, 248, 56);
+
+  // Colores por nivel: 1 = verde, 2 = amarillo, 3 = rojo/naranja
+  const activeColors = ['#38d948', '#f5c518', '#ff4d2e'];
+  const barWidth = 68;
+  const barHeight = 36;
+  const gap = 12;
+  const startX = 14;
+  const startY = 14;
+
+  for (let i = 0; i < 3; i++) {
+    const x = startX + i * (barWidth + gap);
+    if (i < level) {
+      ctx.fillStyle = activeColors[level - 1];
+      ctx.fillRect(x, startY, barWidth, barHeight);
+    } else {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillRect(x, startY, barWidth, barHeight);
+    }
+  }
+
+  return c;
+}
+
 export function createGameTextures(gl: WebGL2RenderingContext): GameTextures {
+  const bar1 = gl.createTexture()!;
+  uploadCanvasToTexture(gl, bar1, makePowerBarCanvas(1), false);
+
+  const bar2 = gl.createTexture()!;
+  uploadCanvasToTexture(gl, bar2, makePowerBarCanvas(2), false);
+
+  const bar3 = gl.createTexture()!;
+  uploadCanvasToTexture(gl, bar3, makePowerBarCanvas(3), false);
+
   return {
     ground: createTextureWithOptionalFile(gl, makeGroundCanvas(), './textures/ground.png', true),
     crate: createTextureWithOptionalFile(gl, makeCrateCanvas(), './textures/Wood_07-512x512.png', false),
@@ -270,5 +317,6 @@ export function createGameTextures(gl: WebGL2RenderingContext): GameTextures {
     bush: createTextureWithOptionalFile(gl, makeBushCanvas(), './textures/Bush_2_YELLOWISH GREEN.png', false),
     sky: createTextureWithOptionalFile(gl, makeSkyCanvas(), './textures/sky.png', false),
     font: createFontTexture(gl, './textures/BoldPixels-white.png'),
+    powerBars: [bar1, bar2, bar3],
   };
 }

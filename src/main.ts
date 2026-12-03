@@ -521,35 +521,21 @@ function run(canvas: HTMLCanvasElement): void {
   scoreTextNode.color = [1.0, 1.0, 1.0, 1.0];
   scoreHudNode.addChild(scoreTextNode);
 
-  // Malla dinámica para el texto de potencia
-  const initialPowerText = 'POTENCIA: 1';
-  const dynamicPower = createDynamicTextMesh(gl, initialPowerText, 1.5);
   let displayedPower = -1;
 
-  // Contenedor del indicador de potencia en la esquina superior derecha
+  // Contenedor del indicador gráfico de potencia en la esquina superior derecha
   const powerHudNode = new SceneNode();
-  const initialPowerWidth = initialPowerText.length * 13.5;
-  powerHudNode.position = vec3.fromValues(
-    Math.round(CANVAS_WIDTH - 26 - initialPowerWidth),
-    16,
-    0
-  );
+  powerHudNode.position = vec3.fromValues(CANVAS_WIDTH - 174, 16, 0);
   uiRoot.addChild(powerHudNode);
 
-  // Panel de fondo del indicador
+  // Panel con textura de barras de potencia (1, 2 o 3 barras)
   const powerPanelNode = new SceneNode();
   powerPanelNode.position = vec3.fromValues(-10, -5, 0);
-  powerPanelNode.scale = vec3.fromValues(initialPowerWidth + 20, 34, 1.0);
+  powerPanelNode.scale = vec3.fromValues(168, 42, 1.0);
   powerPanelNode.mesh = meshes.uiPanel;
-  powerPanelNode.color = [0.0, 0.0, 0.0, 0.6];
+  powerPanelNode.texture = textures.powerBars[0];
+  powerPanelNode.color = [1.0, 1.0, 1.0, 1.0];
   powerHudNode.addChild(powerPanelNode);
-
-  // Texto del indicador con mapeo de textura tipográfica
-  const powerTextNode = new SceneNode();
-  powerTextNode.mesh = dynamicPower.mesh;
-  powerTextNode.texture = textures.font;
-  powerTextNode.color = [1.0, 1.0, 1.0, 1.0];
-  powerHudNode.addChild(powerTextNode);
 
   // Contenedor de la mira en el centro de la pantalla
   const crosshairNode = new SceneNode();
@@ -947,14 +933,10 @@ function run(canvas: HTMLCanvasElement): void {
       scorePanelNode.scale[0] = scoreWidth + 20;
     }
 
-    // Actualización del indicador de potencia
+    // Actualización del indicador gráfico de potencia (1, 2 o 3 barras)
     if (powerLevel !== displayedPower) {
       displayedPower = powerLevel;
-      const powerText = `POTENCIA: ${powerLevel}`;
-      dynamicPower.setText(powerText);
-      const powerWidth = powerText.length * 13.5;
-      powerHudNode.position[0] = Math.round(CANVAS_WIDTH - 26 - powerWidth);
-      powerPanelNode.scale[0] = powerWidth + 20;
+      powerPanelNode.texture = textures.powerBars[powerLevel - 1];
     }
 
     uiRoot.updateWorldMatrix();
@@ -997,7 +979,7 @@ function run(canvas: HTMLCanvasElement): void {
       ff.enable(LIGHTING);
     }
 
-// 4. Rotación cilíndrica en Y + ordenamiento back-to-front para transparencia limpia
+    // 4. Rotación cilíndrica en Y + ordenamiento back-to-front para transparencia limpia
     for (const bush of bushNodes) {
       bush.rotation[1] = Math.atan2(
         cameraEyePos[0] - bush.position[0],
